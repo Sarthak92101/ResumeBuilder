@@ -261,8 +261,11 @@ function extractGeminiTextFromResponse(response) {
   return ""
 }
 
-async function callGemini(prompt, { jsonMode = true, thinkingLevel, maxOutputTokens, timeoutMs } = {}) {
-  const models = DEFAULT_MODELS.length ? DEFAULT_MODELS : ["gemini-3.8-flash"]
+async function callGemini(prompt, { jsonMode = true, thinkingLevel, maxOutputTokens, timeoutMs, model: preferredModel } = {}) {
+  const fallbackModels = DEFAULT_MODELS.length ? DEFAULT_MODELS : ["gemini-3.8-flash"]
+  const models = preferredModel
+    ? Array.from(new Set([normalizeGeminiModel(preferredModel), ...fallbackModels].filter(Boolean)))
+    : fallbackModels
   let lastError
 
   for (const model of models) {
@@ -280,6 +283,7 @@ async function callGemini(prompt, { jsonMode = true, thinkingLevel, maxOutputTok
         const response = await ai.interactions.create({
           model,
           input: prompt,
+          store: false,
           ...(Object.keys(generationConfig).length ? { generation_config: generationConfig } : {}),
         }, requestOptions)
 
@@ -796,7 +800,11 @@ async function generateInterviewReport({
         strict: attempt > 0,
       })
 
-      const text = await callGemini(prompt, { jsonMode: true, thinkingLevel: "low" })
+      const text = await callGemini(prompt, {
+        jsonMode: true,
+        thinkingLevel: "low",
+        model: process.env.GEMINI_PLAN_MODEL?.trim() || "gemini-3.5-flash-lite",
+      })
       const parsed = normalizeAiReport(parseJsonSafely(text), resume)
       const validated = interviewReportSchema.safeParse(parsed)
 
