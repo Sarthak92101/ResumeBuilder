@@ -82,6 +82,30 @@
 .dashboard-action:hover .dashboard-action__arrow { color: var(--color-accent); }
 .dashboard-action:hover .dashboard-action__arrow { transform: translateX(3px); }
 
+.dashboard-workflow-card { display: flex; flex-direction: column; gap: 0.8rem; }
+.dashboard-next-step { display: grid; gap: 0.35rem; padding: 0.9rem; border: 1px solid color-mix(in srgb, var(--color-accent) 25%, var(--color-border)); border-radius: 11px; background: linear-gradient(135deg, var(--color-accent-soft), var(--color-input)); }
+.dashboard-next-step__label { color: var(--color-accent); font-size: 0.58rem; font-weight: 800; letter-spacing: 0.12em; }
+.dashboard-next-step > strong { color: var(--color-text-primary); font-size: 0.95rem; }
+.dashboard-next-step > p { margin: 0; color: var(--color-text-muted); font-size: 0.7rem; line-height: 1.5; }
+.dashboard-next-step__link { display: inline-flex; align-items: center; gap: 0.45rem; justify-self: start; margin-top: 0.25rem; color: var(--color-accent); font-size: 0.72rem; font-weight: 750; text-decoration: none; }
+.dashboard-workflow { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.dashboard-workflow__step { border-top: 1px solid var(--color-border); }
+.dashboard-workflow__step > a { display: flex; align-items: center; gap: 0.65rem; min-width: 0; padding: 0.7rem 0.1rem; color: inherit; text-decoration: none; }
+.dashboard-workflow__number { display: grid; width: 28px; height: 28px; flex: 0 0 auto; place-items: center; border: 1px solid var(--color-border); border-radius: 9px; background: var(--color-input); color: var(--color-text-muted); font-size: 0.62rem; font-weight: 800; }
+.dashboard-workflow__copy { display: grid; flex: 1; gap: 0.18rem; min-width: 0; }
+.dashboard-workflow__copy strong { color: var(--color-text-primary); font-size: 0.7rem; }
+.dashboard-workflow__copy small { color: var(--color-text-muted); font-size: 0.61rem; line-height: 1.4; }
+.dashboard-workflow__status { flex: 0 0 auto; color: var(--color-text-muted); font-size: 0.57rem; font-weight: 700; }
+.dashboard-workflow__step.is-complete .dashboard-workflow__number { border-color: color-mix(in srgb, var(--color-success) 30%, var(--color-border)); background: color-mix(in srgb, var(--color-success) 10%, var(--color-input)); color: var(--color-success); }
+.dashboard-workflow__step.is-complete .dashboard-workflow__status { color: var(--color-success); }
+.dashboard-workflow__step.is-current .dashboard-workflow__number { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); }
+.dashboard-workflow__step.is-current .dashboard-workflow__status { color: var(--color-accent); }
+.dashboard-workflow__step > a:hover .dashboard-workflow__copy strong,
+.dashboard-next-step__link:hover { color: var(--color-accent-hover); }
+.dashboard-workflow-error { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; color: var(--color-text-muted); font-size: 0.68rem; line-height: 1.4; }
+.dashboard-page a:focus-visible,
+.dashboard-page button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; border-radius: 7px; }
+
 @media (max-width: 850px) {
   .dashboard-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dashboard-metric:last-child { grid-column: 1 / -1; min-height: 145px; }
@@ -99,4 +123,13 @@
   .dashboard-actions-card { padding: 1rem; }
   .dashboard-chart { height: 220px; }
   .dashboard-error { align-items: flex-start; flex-direction: column; }
+  .dashboard-workflow-card { padding: 1rem; }
+  .dashboard-workflow__step > a { align-items: flex-start; gap: 0.5rem; }
+  .dashboard-workflow__status { padding-top: 0.4rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-page *,
+  .dashboard-page *::before,
+  .dashboard-page *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
 }

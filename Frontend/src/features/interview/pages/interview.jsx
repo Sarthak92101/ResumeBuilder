@@ -4,7 +4,7 @@ import { useInterview } from '../hooks/useInterview.js'
 import { useParams, Link, useLocation } from 'react-router'
 import AppNavbar from '../../../components/AppNavbar'
 import { Button } from '../../../components/ui'
-import { shareReport, getStarCheck, checkProofClaim as checkProofClaimApi } from '../services/interview.api'
+import { shareReport, revokeShareReport, getStarCheck, checkProofClaim as checkProofClaimApi } from '../services/interview.api'
 import GrammarCheck from '../components/GrammarCheck'
 import LoadingExperience from '../../../components/ui/LoadingExperience.jsx'
 
@@ -26,15 +26,17 @@ const NAV_ITEMS = [
 ]
 
 // ── Sub-components ────────────────────────────────────────────────────────────
-const QuestionCard = ({ item, index }) => {
-    const [ open, setOpen ] = useState(false)
-    const [bodyMounted, setBodyMounted] = useState(false)
+const QuestionCard = ({ item, index, answerValue, onAnswerChange, onFeedback, initialFeedback, defaultOpen = false }) => {
+    const [ open, setOpen ] = useState(defaultOpen)
+    const [bodyMounted, setBodyMounted] = useState(defaultOpen)
     const [copied, setCopied] = useState(false)
-    const [practiceAnswer, setPracticeAnswer] = useState('')
-    const [starFeedback, setStarFeedback] = useState(null)
+    const [localAnswer, setLocalAnswer] = useState('')
+    const [starFeedback, setStarFeedback] = useState(initialFeedback || null)
     const [starLoading, setStarLoading] = useState(false)
     const [starError, setStarError] = useState('')
     const answerId = useId()
+    const isControlled = typeof onAnswerChange === 'function'
+    const practiceAnswer = isControlled ? (answerValue || '') : localAnswer
 
     useEffect(() => {
         if (open || !bodyMounted) return undefined
@@ -74,6 +76,7 @@ const QuestionCard = ({ item, index }) => {
         try {
             const response = await getStarCheck({ questionText: item.question, userAnswer: practiceAnswer })
             setStarFeedback(response.feedback)
+            onFeedback?.(response.feedback)
         } catch (err) {
             setStarError(err.response?.data?.message || err.message || 'Failed to check STAR framework')
         } finally {
@@ -126,9 +129,10 @@ const QuestionCard = ({ item, index }) => {
                                 <textarea
                                     className='star-textarea'
                                     value={practiceAnswer}
-                                    onChange={(e) => setPracticeAnswer(e.target.value)}
+                                    onChange={(e) => isControlled ? onAnswerChange(e.target.value) : setLocalAnswer(e.target.value)}
                                     rows={4}
                                     placeholder='Write your own answer here, then check the STAR framework and grammar...'
+                                    aria-label={`Your answer for question ${index + 1}`}
                                 />
                                 <div className='star-actions'>
                                     <Button size='sm' variant='secondary' onClick={onCheckStar} disabled={starLoading}>
@@ -162,6 +166,120 @@ const QuestionCard = ({ item, index }) => {
                 </div>
             )}
             {copied && <div className='copy-toast'>Copied!</div>}
+        </div>
+    )
+}
+
+const QuestionSet = ({ questions = [], category }) => {
+    const [difficulty, setDifficulty] = useState('All')
+    const [guided, setGuided] = useState(false)
+    const [activeIndex, setActiveIndex] = useState(0)
+    const [answers, setAnswers] = useState({})
+    const [completed, setCompleted] = useState([])
+    const [feedbackByQuestion, setFeedbackByQuestion] = useState({})
+    const [finished, setFinished] = useState(false)
+    const filteredQuestions = questions.filter((item) => difficulty === 'All' || (item.difficulty || 'Medium') === difficulty)
+    const activeQuestion = filteredQuestions[activeIndex]
+    const originalIndex = activeQuestion ? questions.indexOf(activeQuestion) : -1
+    const activeKey = activeQuestion ? (activeQuestion._id || `${category}-${originalIndex}`) : ''
+    const checkedFeedback = filteredQuestions.map((item) => {
+        const questionIndex = questions.indexOf(item)
+        const questionKey = item._id || `${category}-${questionIndex}`
+        return feedbackByQuestion[questionKey]
+    }).filter(Boolean)
+    const starSignalCount = checkedFeedback.reduce((total, result) => total + STAR_LABELS.filter(({ key }) => result?.[key]).length, 0)
+    const starSignalTotal = checkedFeedback.length * STAR_LABELS.length
+    const answeredCount = filteredQuestions.filter((item) => {
+        const questionIndex = questions.indexOf(item)
+        const questionKey = item._id || `${category}-${questionIndex}`
+        return Boolean(answers[questionKey]?.trim())
+    }).length
+    const completedCount = filteredQuestions.filter((item) => {
+        const questionIndex = questions.indexOf(item)
+        const questionKey = item._id || `${category}-${questionIndex}`
+        return completed.includes(questionKey)
+    }).length
+
+    useEffect(() => {
+        setActiveIndex(0)
+        setFinished(false)
+    }, [difficulty])
+
+    const moveForward = (markComplete) => {
+        if (markComplete && activeKey) setCompleted((current) => current.includes(activeKey) ? current : [...current, activeKey])
+        if (activeIndex >= filteredQuestions.length - 1) setFinished(true)
+        else setActiveIndex((current) => current + 1)
+    }
+
+    const restart = () => {
+        setActiveIndex(0)
+        setFinished(false)
+    }
+
+    return (
+        <div className='question-set'>
+            <div className='question-set__controls'>
+                <label className='question-set__filter'>
+                    <span>Difficulty</span>
+                    <select value={difficulty} onChange={(event) => setDifficulty(event.target.value)}>
+                        <option>All</option>
+                        <option>Easy</option>
+                        <option>Medium</option>
+                        <option>Hard</option>
+                    </select>
+                </label>
+                <Button type='button' size='sm' variant={guided ? 'primary' : 'secondary'} aria-pressed={guided} onClick={() => { setGuided((value) => !value); setFinished(false) }}>
+                    {guided ? 'Guided practice on' : 'Practice one question at a time'}
+                </Button>
+            </div>
+
+            {guided && !filteredQuestions.length && <p className='question-set__empty' role='status'>No {difficulty.toLowerCase()} questions are available in this section.</p>}
+
+            {guided && filteredQuestions.length > 0 && finished && (
+                <section className='practice-summary' aria-live='polite' aria-labelledby={`${category}-practice-summary`}>
+                    <span className='practice-summary__eyebrow'>SESSION COMPLETE</span>
+                    <h3 id={`${category}-practice-summary`}>Your practice recap</h3>
+                    <div className='practice-summary__stats'>
+                        <div><strong>{completedCount}/{filteredQuestions.length}</strong><span>marked practiced</span></div>
+                        <div><strong>{answeredCount}</strong><span>answers drafted</span></div>
+                        <div><strong>{checkedFeedback.length}</strong><span>STAR checks</span></div>
+                    </div>
+                    {checkedFeedback.length > 0 && <p>Across checked answers, {starSignalCount} of {starSignalTotal} STAR elements were detected. Open each answer above to review its specific feedback.</p>}
+                    {checkedFeedback.length === 0 && <p>Write an answer and use “Check STAR” on a question to get specific feedback on its structure.</p>}
+                    <Button type='button' variant='secondary' size='sm' onClick={restart}>Review this session</Button>
+                </section>
+            )}
+
+            {guided && filteredQuestions.length > 0 && !finished && activeQuestion && (
+                <section className='guided-practice' aria-label={`${category} guided practice`}>
+                    <div className='guided-practice__progress'>
+                        <span>Question {activeIndex + 1} of {filteredQuestions.length}</span>
+                        <progress value={activeIndex + 1} max={filteredQuestions.length} aria-label='Guided practice progress' />
+                    </div>
+                    <QuestionCard
+                        key={activeKey}
+                        item={activeQuestion}
+                        index={activeIndex}
+                        defaultOpen
+                        answerValue={answers[activeKey] || ''}
+                        onAnswerChange={(value) => setAnswers((current) => ({ ...current, [activeKey]: value }))}
+                        initialFeedback={feedbackByQuestion[activeKey]}
+                        onFeedback={(feedback) => setFeedbackByQuestion((current) => ({ ...current, [activeKey]: feedback }))}
+                    />
+                    <div className='guided-practice__actions'>
+                        <Button type='button' variant='secondary' size='sm' disabled={activeIndex === 0} onClick={() => setActiveIndex((current) => Math.max(0, current - 1))}>Previous</Button>
+                        <Button type='button' variant='secondary' size='sm' onClick={() => moveForward(false)}>{activeIndex === filteredQuestions.length - 1 ? 'Finish' : 'Skip'}</Button>
+                        <Button type='button' variant='primary' size='sm' disabled={!answers[activeKey]?.trim()} onClick={() => moveForward(true)}>{activeIndex === filteredQuestions.length - 1 ? 'Mark practiced & finish' : 'Mark practiced & next'}</Button>
+                    </div>
+                </section>
+            )}
+
+            {!guided && filteredQuestions.length > 0 && (
+                <div className='q-list'>
+                    {filteredQuestions.map((question) => <QuestionCard key={question._id || question.question} item={question} index={questions.indexOf(question)} />)}
+                </div>
+            )}
+            {!guided && !filteredQuestions.length && <p className='question-set__empty' role='status'>No {difficulty.toLowerCase()} questions are available in this section.</p>}
         </div>
     )
 }
@@ -276,10 +394,16 @@ const Interview = () => {
     const [ pdfLoading, setPdfLoading ] = useState(false)
     const [shareLoading, setShareLoading] = useState(false)
     const [shareToken, setShareToken] = useState(null)
+    const [shareError, setShareError] = useState('')
+    const [shareNotice, setShareNotice] = useState('')
     const [proofClaims, setProofClaims] = useState(report?.proofClaims || [])
 
     useEffect(() => {
         setProofClaims(report?.proofClaims || [])
+    }, [report])
+
+    useEffect(() => {
+        setShareToken(report?.shareToken || null)
     }, [report])
 
     const handleDownloadPdf = async (type) => {
@@ -296,10 +420,38 @@ const Interview = () => {
     const handleShare = async () => {
         try {
             setShareLoading(true)
+            setShareError('')
+            setShareNotice('')
             const res = await shareReport(interviewId)
             setShareToken(res.shareToken)
+            setShareNotice('Your report is now available to anyone with this link.')
+        } catch (error) {
+            setShareError(error.response?.data?.message || 'Could not create the share link. Please try again.')
+        } finally {
+            setShareLoading(false)
+        }
+    }
+
+    const handleCopyShare = async () => {
+        try {
+            await navigator.clipboard.writeText(shareUrl)
+            setShareError('')
+            setShareNotice('Share link copied.')
         } catch {
-            alert("Failed to generate share link.")
+            setShareError('Clipboard access is unavailable. Select and copy the link directly.')
+        }
+    }
+
+    const handleRevokeShare = async () => {
+        try {
+            setShareLoading(true)
+            setShareError('')
+            setShareNotice('')
+            await revokeShareReport(interviewId)
+            setShareToken(null)
+            setShareNotice('Link revoked. People with the old link can no longer open this report.')
+        } catch (error) {
+            setShareError(error.response?.data?.message || 'Could not revoke the link. Please try again.')
         } finally {
             setShareLoading(false)
         }
@@ -393,12 +545,17 @@ const Interview = () => {
                         </div>
 
                         <p className='interview-nav__downloads-label interview-nav__downloads-label--mt'>Share Report</p>
+                        <div className='share-disclosure'>The link is public to anyone who has it. It shows your questions, model answers, match score, skill gaps, roadmap, and mentor comments. Your CV file and job description are not shown. Comments appear at the bottom of the shared report.</div>
+                        {shareError && <p className='share-feedback share-feedback--error' role='alert'>{shareError}</p>}
+                        {shareNotice && <p className='share-feedback' role='status' aria-live='polite'>{shareNotice}</p>}
                         {shareToken ? (
-                            <div className='share-link-box'>
-                                <input type='text' readOnly value={shareUrl} className='share-link-input' onClick={(e) => e.target.select()} />
-                                <Button type='button' variant='secondary' size='sm' onClick={() => navigator.clipboard.writeText(shareUrl)}>
-                                    Copy
-                                </Button>
+                            <div className='share-management'>
+                                <div className='share-link-box'>
+                                    <input type='text' readOnly aria-label='Public report link' value={shareUrl} className='share-link-input' onClick={(e) => e.target.select()} />
+                                    <Button type='button' variant='secondary' size='sm' onClick={handleCopyShare} disabled={shareLoading}>Copy</Button>
+                                </div>
+                                <a className='share-open-link' href={shareUrl} target='_blank' rel='noreferrer'>Open shared report<span aria-hidden='true'>↗</span></a>
+                                <Button type='button' variant='secondary' size='sm' onClick={handleRevokeShare} disabled={shareLoading}>{shareLoading ? 'Updating…' : 'Revoke public link'}</Button>
                             </div>
                         ) : (
                             <Button
@@ -423,11 +580,7 @@ const Interview = () => {
                                 <h2>Technical Questions</h2>
                                 <span className='content-header__count'>{report.technicalQuestions?.length ?? 0} questions</span>
                             </div>
-                            <div className='q-list'>
-                                {(report.technicalQuestions || []).map((q, i) => (
-                                    <QuestionCard key={i} item={q} index={i} />
-                                ))}
-                            </div>
+                            <QuestionSet questions={report.technicalQuestions || []} category='technical' />
                         </section>
                     )}
 
@@ -437,11 +590,7 @@ const Interview = () => {
                                 <h2>Behavioral Questions</h2>
                                 <span className='content-header__count'>{report.behaviouralQuestions?.length ?? 0} questions</span>
                             </div>
-                            <div className='q-list'>
-                                {(report.behaviouralQuestions || []).map((q, i) => (
-                                    <QuestionCard key={i} item={q} index={i} />
-                                ))}
-                            </div>
+                            <QuestionSet questions={report.behaviouralQuestions || []} category='behavioral' />
                         </section>
                     )}
 

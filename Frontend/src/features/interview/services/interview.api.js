@@ -265,6 +265,11 @@ export const shareReport = async (interviewId) => {
   return response.data
 }
 
+export const revokeShareReport = async (interviewId) => {
+  const response = await api.delete(`/api/interview/report/${interviewId}/share`)
+  return response.data
+}
+
 export const getSharedReport = async (shareToken) => {
   const response = await api.get(`/api/interview/shared/${shareToken}`)
   return response.data

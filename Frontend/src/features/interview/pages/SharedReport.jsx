@@ -14,6 +14,7 @@ const SharedReport = () => {
   const [commentText, setCommentText] = useState('')
   const [commentAuthor, setCommentAuthor] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [commentError, setCommentError] = useState('')
 
   useEffect(() => {
     async function load() {
@@ -34,6 +35,7 @@ const SharedReport = () => {
     if (!commentText.trim()) return
 
     setSubmitting(true)
+    setCommentError('')
     try {
       const res = await addMentorComment(shareToken, {
         author: commentAuthor.trim() || 'Anonymous Mentor',
@@ -45,7 +47,7 @@ const SharedReport = () => {
       }))
       setCommentText('')
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to add comment')
+      setCommentError(err.response?.data?.message || 'Failed to add comment. Please try again.')
     } finally {
       setSubmitting(false)
     }
@@ -81,7 +83,7 @@ const SharedReport = () => {
     <div className='shared-page-wrap'>
       <header className='shared-header'>
         <h1 className='shared-brand'>SkillMirror</h1>
-        <p className='shared-subtitle'>Shared Interview Report (Read-only)</p>
+        <p className='shared-subtitle'>Public interview report · mentor comments enabled</p>
       </header>
 
       <div className='shared-layout'>
@@ -205,6 +207,7 @@ const SharedReport = () => {
             onChange={(e) => setCommentAuthor(e.target.value)}
             placeholder='Your name (optional)'
             className='shared-comment-input'
+            aria-label='Your name (optional)'
           />
           <textarea
             value={commentText}
@@ -212,9 +215,11 @@ const SharedReport = () => {
             rows={3}
             placeholder='Write your feedback or advice...'
             className='shared-comment-textarea'
+            aria-label='Mentor feedback or advice'
             required
           />
-          <Button type='submit' disabled={submitting || !commentText.trim()} variant='primary'>
+          {commentError && <p className='shared-comment-error' role='alert'>{commentError}</p>}
+          <Button type='submit' disabled={submitting || !commentText.trim()} aria-busy={submitting} variant='primary'>
             {submitting ? 'Posting...' : 'Post Comment'}
           </Button>
         </form>

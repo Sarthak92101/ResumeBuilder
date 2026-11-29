@@ -144,4 +144,10 @@ interviewRouter.post(
   interviewController.shareReportController
 )
 
+interviewRouter.delete(
+  "/report/:interviewId/share",
+  authMiddleware.authUser,
+  interviewController.revokeShareReportController
+)
+
 module.exports = interviewRouter

@@ -10,11 +10,29 @@ import './resume.scss'
 
 const BREAKDOWN_ITEMS = [
   { name: 'Keyword match', key: 'keywordMatch' },
-  { name: 'Formatting', key: 'formatting' },
+  { name: 'Formatting signals', key: 'formatting' },
   { name: 'Achievements', key: 'achievements' },
   { name: 'Action verbs', key: 'actionVerbs' },
   { name: 'Section completeness', key: 'sectionCompleteness' },
 ]
+
+const getBreakdownReason = (key, signals, hasJobDescription) => {
+  if (key === 'keywordMatch') {
+    if (!hasJobDescription) return 'A neutral baseline is used until you add a job description.'
+    return `${signals.matchedKeywordCount ?? 0} of ${signals.jobKeywordCount ?? 0} distinct role terms were found in the extracted resume text.`
+  }
+  if (key === 'formatting') {
+    const lineCount = signals.extractedLineCount
+    return lineCount ? `Uses text structure signals across ${lineCount} non-empty lines; it does not inspect the PDF’s visual layout.` : 'Uses extracted-text structure signals, not a visual inspection of the PDF.'
+  }
+  if (key === 'achievements') {
+    return `${signals.measurableResultCount ?? 0} measurable result${signals.measurableResultCount === 1 ? '' : 's'} and action-verb coverage contribute to this estimate.`
+  }
+  if (key === 'actionVerbs') {
+    return `${signals.actionVerbCount ?? 0} distinct action verbs from the checker’s built-in list were detected.`
+  }
+  return `${signals.sectionsFound ?? 0} of ${signals.sectionsTotal ?? 7} common resume sections were detected in the extracted text.`
+}
 
 const AtsScoreChecker = () => {
   const { theme } = useContext(ThemeContext)
@@ -81,6 +99,9 @@ const AtsScoreChecker = () => {
     ? 'This estimate compares your resume with the role description you provided.'
     : 'This estimate looks at general resume structure and content.'
   const selectedResume = resumes.find((resume) => resume._id === selected)
+  const analysisSignals = result?.rawResponse?.data?.signals || {}
+  const matchedKeywords = result?.rawResponse?.data?.matchedKeywords || []
+  const suggestionReasons = result?.rawResponse?.data?.suggestionReasons || []
 
   return (
     <div className="page-shell">
@@ -146,7 +167,7 @@ const AtsScoreChecker = () => {
               <div className="ats-score-content">
                 <div className="ats-result-heading">
                   <div><span>RESUME ANALYSIS</span><h2>Your ATS estimate</h2></div>
-                  <Badge tone="neutral">Quick local estimate</Badge>
+                  <Badge tone="neutral">Rule-based · advisory</Badge>
                 </div>
 
                 <div className={`ats-score-overview ats-score-overview--${scoreTone}`}>
@@ -171,6 +192,24 @@ const AtsScoreChecker = () => {
                   </div>
                 </div>
 
+                <p className="ats-advisory-note">This is a guidance estimate, not a hiring prediction. Simple text matching may miss equivalent skills or context, so review each suggestion before editing your CV.</p>
+
+                <section className="ats-result-section">
+                  <div className="ats-result-section__heading">
+                    <div><span>ROLE MATCH</span><h3>Terms found in your CV</h3></div>
+                    <span className="ats-result-section__count">{hasJobDescription ? matchedKeywords.length : '—'}</span>
+                  </div>
+                  {!hasJobDescription ? (
+                    <p className="ats-result-empty">Add a job description to see which of its terms also appear in your CV.</p>
+                  ) : matchedKeywords.length ? (
+                    <div className="ats-keyword-list ats-keyword-list--matched">
+                      {matchedKeywords.map((keyword, index) => <span key={`${keyword}-${index}`}>{keyword}</span>)}
+                    </div>
+                  ) : (
+                    <p className="ats-result-empty">No exact role terms were found in the extracted resume text.</p>
+                  )}
+                </section>
+
                 <section className="ats-result-section">
                   <div className="ats-result-section__heading">
                     <div><span>KEYWORD GAPS</span><h3>Terms to review</h3></div>
@@ -193,7 +232,7 @@ const AtsScoreChecker = () => {
                   </div>
                   {(result.suggestions || []).length ? (
                     <ul className="ats-suggestion-list">
-                      {result.suggestions.map((suggestion, index) => <li key={`${suggestion}-${index}`}><span aria-hidden="true">↗</span><span>{suggestion}</span></li>)}
+                      {result.suggestions.map((suggestion, index) => <li key={`${suggestion}-${index}`}><span aria-hidden="true">↗</span><span><strong>{suggestion}</strong>{suggestionReasons[index] && <small>Why this appeared: {suggestionReasons[index]}</small>}</span></li>)}
                     </ul>
                   ) : (
                     <p className="ats-result-empty">No specific changes to suggest from this analysis.</p>
@@ -217,10 +256,12 @@ const AtsScoreChecker = () => {
                       <div className="ats-breakdown-item__track" role="meter" aria-label={`${name} score`} aria-valuemin="0" aria-valuemax="100" aria-valuenow={value}>
                         <span style={{ width: `${value}%` }} />
                       </div>
+                      <p className="ats-breakdown-item__reason">{getBreakdownReason(key, analysisSignals, hasJobDescription)}</p>
                     </div>
                   )
                 })}
               </div>
+              <p className="ats-breakdown-disclaimer">These checks use extracted text and common resume signals. Verify important details yourself, especially if your PDF uses columns, graphics, or non-standard section titles.</p>
             </Card>
           )}
         </div>

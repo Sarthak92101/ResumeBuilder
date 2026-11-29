@@ -136,15 +136,27 @@ function computeLocalAts(resumeText = '', jobDescription = '') {
   )
 
   const suggestions = []
+  const suggestionReasons = []
   if (!hasJobDescription) {
     suggestions.push('Add a job description to see role-specific keyword matching.')
+    suggestionReasons.push('No role description was provided, so this check can only review general resume signals.')
   } else if (missingKeywords.length) {
     suggestions.push(`If they reflect your experience, include relevant role terms such as ${missingKeywords.slice(0, 4).join(', ')}.`)
+    suggestionReasons.push('These terms appear in the job description but were not found in the extracted resume text.')
   }
-  if (!measurableResults.length) suggestions.push('Add measurable outcomes, such as time saved, users reached, or performance improved.')
-  if (actionVerbCount < 3) suggestions.push('Start experience and project bullets with clear action verbs.')
+  if (!measurableResults.length) {
+    suggestions.push('Add measurable outcomes, such as time saved, users reached, or performance improved.')
+    suggestionReasons.push('The checker did not detect a quantified result pattern in the extracted resume text.')
+  }
+  if (actionVerbCount < 3) {
+    suggestions.push('Start experience and project bullets with clear action verbs.')
+    suggestionReasons.push(`Only ${actionVerbCount} distinct verbs from the checker’s built-in action-word list were detected.`)
+  }
   const missingSections = sectionChecks.filter((section) => !section.present).map((section) => section.label)
-  if (missingSections.length) suggestions.push(`Consider adding relevant sections: ${missingSections.slice(0, 3).join(', ')}.`)
+  if (missingSections.length) {
+    suggestions.push(`Consider adding relevant sections: ${missingSections.slice(0, 3).join(', ')}.`)
+    suggestionReasons.push(`Common headings not detected in the extracted text: ${missingSections.slice(0, 5).join(', ')}.`)
+  }
 
   return {
     overallScore: Math.max(0, Math.min(100, overallScore)),
@@ -155,7 +167,19 @@ function computeLocalAts(resumeText = '', jobDescription = '') {
       actionVerbs: actionVerbScore,
       sectionCompleteness,
     },
+    matchedKeywords: hasJobDescription ? matchedKeywords.slice(0, 12) : [],
     missingKeywords: hasJobDescription ? missingKeywords.slice(0, 12) : [],
+    signals: {
+      matchedKeywordCount: matchedKeywords.length,
+      jobKeywordCount: jobTerms.length,
+      sectionsFound,
+      sectionsTotal: sectionChecks.length,
+      missingSections: sectionChecks.filter((section) => !section.present).map((section) => section.label),
+      actionVerbCount,
+      measurableResultCount: measurableResults.length,
+      extractedLineCount: lines.length,
+    },
     suggestions: suggestions.slice(0, 4),
+    suggestionReasons: suggestionReasons.slice(0, 4),
   }
 }

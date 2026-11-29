@@ -5,13 +5,9 @@ import AppNavbar from '../../../components/AppNavbar'
 import { Badge, Button, Card, ProgressBar } from '../../../components/ui'
 import { getInterviewStats } from '../../interview/services/interview.api'
 import { useInterview } from '../../interview/hooks/useInterview'
+import { getAtsScores, listResumes } from '../../resume/services/resume.api'
+import { getActiveResumeId, setActiveResumeId } from '../../resume/services/activeResume'
 import './dashboard.scss'
-
-const QUICK_ACTIONS = [
-  { path: '/', number: '01', title: 'Create interview plan', description: 'Match your experience to a role and build a focused roadmap.' },
-  { path: '/ats', number: '02', title: 'Check resume fit', description: 'See how your resume aligns with a job description.' },
-  { path: '/gap-analysis', number: '03', title: 'Review skill gaps', description: 'Find skills to highlight and areas to work on.' },
-]
 
 const Dashboard = () => {
   const [data, setData] = useState([])
@@ -19,7 +15,9 @@ const Dashboard = () => {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [retryKey, setRetryKey] = useState(0)
-  const { reports } = useInterview()
+  const [workflow, setWorkflow] = useState({ loading: true, hasResume: false, resumeCount: 0, hasAts: false, error: '' })
+  const [workflowRetry, setWorkflowRetry] = useState(0)
+  const { reports, loading: reportsLoading } = useInterview()
 
   useEffect(() => {
     let cancelled = false
@@ -47,8 +45,52 @@ const Dashboard = () => {
     return () => { cancelled = true }
   }, [retryKey])
 
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadWorkflow() {
+      setWorkflow((current) => ({ ...current, loading: true, error: '' }))
+      try {
+        const response = await listResumes()
+        if (cancelled) return
+        const resumes = response.resumes || []
+        const activeId = getActiveResumeId()
+        const activeResume = resumes.find((resume) => resume._id === activeId) || resumes[0]
+        if (activeResume?._id && activeResume._id !== activeId) setActiveResumeId(activeResume._id)
+
+        let hasAts = false
+        if (activeResume?._id) {
+          try {
+            const scoreResponse = await getAtsScores(activeResume._id)
+            hasAts = (scoreResponse.scores || []).length > 0
+          } catch {
+            // A missing ATS history should not block the rest of the dashboard.
+          }
+        }
+
+        if (!cancelled) setWorkflow({ loading: false, hasResume: resumes.length > 0, resumeCount: resumes.length, hasAts, error: '' })
+      } catch (loadError) {
+        if (!cancelled) setWorkflow({ loading: false, hasResume: false, resumeCount: 0, hasAts: false, error: loadError?.response?.data?.message || 'Resume progress is temporarily unavailable.' })
+      }
+    }
+
+    loadWorkflow()
+    return () => { cancelled = true }
+  }, [workflowRetry])
+
   const latestReport = reports[0]
   const averageValue = average === null || average === undefined ? '—' : Math.round(average)
+  const workflowSteps = [
+    { title: 'Upload a resume', path: '/resumes', complete: workflow.hasResume, detail: workflow.hasResume ? `${workflow.resumeCount} CV${workflow.resumeCount === 1 ? '' : 's'} ready to use` : 'Add a CV once; use it across your tools.' },
+    { title: 'Check ATS fit', path: '/ats', complete: workflow.hasAts, detail: workflow.hasAts ? 'Your active CV has an ATS report.' : 'Compare your CV with a specific job description.' },
+    { title: 'Build an interview plan', path: latestReport ? `/interview/${latestReport._id}` : '/', complete: Boolean(latestReport), detail: latestReport ? 'Your latest plan is ready to practice.' : 'Create role-specific questions from your CV.' },
+    { title: 'Practice interview questions', path: latestReport ? `/interview/${latestReport._id}` : '/', complete: false, detail: latestReport ? 'Continue with your latest question set.' : 'Your questions will appear here after plan creation.' },
+    { title: 'Review skill gaps', path: '/gap-analysis', complete: false, detail: 'Compare your experience with the skills a role asks for.' },
+  ]
+  const pendingStepIndex = workflowSteps.findIndex((step) => !step.complete)
+  const currentStepIndex = pendingStepIndex < 0 ? workflowSteps.length - 1 : pendingStepIndex
+  const currentStep = workflowSteps[currentStepIndex]
+  const workflowLoading = workflow.loading || reportsLoading
 
   return (
     <div className="page-shell dashboard-page">
@@ -139,17 +181,35 @@ const Dashboard = () => {
             <p className="dashboard-chart-disclaimer">Readiness is an AI-generated estimate from each report, not a mock interview score.</p>
           </Card>
 
-          <Card className="dashboard-actions-card">
-            <div className="dashboard-section-heading"><div><span>KEEP MOVING</span><h2>Next steps</h2></div></div>
-            <div className="dashboard-action-list">
-              {QUICK_ACTIONS.map((action) => (
-                <Link key={action.path} to={action.path} className="dashboard-action">
-                  <span className="dashboard-action__number">{action.number}</span>
-                  <span className="dashboard-action__copy"><strong>{action.title}</strong><small>{action.description}</small></span>
-                  <span className="dashboard-action__arrow" aria-hidden="true">→</span>
-                </Link>
-              ))}
+          <Card className="dashboard-actions-card dashboard-workflow-card">
+            <div className="dashboard-section-heading"><div><span>YOUR PREPARATION PATH</span><h2>One clear next step</h2></div></div>
+            {workflow.error && (
+              <div className="dashboard-workflow-error" role="status">
+                <span>{workflow.error}</span>
+                <Button variant="secondary" size="sm" onClick={() => setWorkflowRetry((key) => key + 1)}>Refresh</Button>
+              </div>
+            )}
+            <div className="dashboard-next-step" aria-live="polite">
+              <span className="dashboard-next-step__label">{workflowLoading ? 'CHECKING YOUR WORKSPACE' : 'RECOMMENDED NEXT'}</span>
+              <strong>{workflowLoading ? 'Finding where you left off…' : currentStep.title}</strong>
+              <p>{workflowLoading ? 'Your saved CVs and interview plans are loading.' : currentStep.detail}</p>
+              {!workflowLoading && <Link to={currentStep.path} className="dashboard-next-step__link">{currentStep.title}<span aria-hidden="true">→</span></Link>}
             </div>
+            <ol className="dashboard-workflow" aria-label="Your interview preparation path">
+              {workflowSteps.map((step, index) => {
+                const isCurrent = index === currentStepIndex
+                const status = step.complete ? 'Complete' : isCurrent ? (workflowLoading ? 'Checking' : 'Next') : 'Ready'
+                return (
+                  <li key={step.title} className={`dashboard-workflow__step ${step.complete ? 'is-complete' : ''} ${isCurrent ? 'is-current' : ''}`}>
+                    <Link to={step.path} aria-current={isCurrent ? 'step' : undefined}>
+                      <span className="dashboard-workflow__number" aria-hidden="true">{step.complete ? '✓' : String(index + 1).padStart(2, '0')}</span>
+                      <span className="dashboard-workflow__copy"><strong>{step.title}</strong><small>{step.detail}</small></span>
+                      <span className="dashboard-workflow__status">{status}</span>
+                    </Link>
+                  </li>
+                )
+              })}
+            </ol>
           </Card>
         </section>
       </main>

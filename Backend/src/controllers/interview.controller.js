@@ -728,6 +728,26 @@ async function shareReportController(req, res) {
   }
 }
 
+async function revokeShareReportController(req, res) {
+  try {
+    const { interviewId } = req.params
+    const report = await interviewReportModel.findOneAndUpdate(
+      { _id: interviewId, user: req.user.id },
+      { $unset: { shareToken: 1 } },
+      { returnDocument: "after" }
+    )
+
+    if (!report) {
+      return res.status(404).json({ message: "Interview report not found" })
+    }
+
+    res.status(200).json({ message: "Public share link revoked" })
+  } catch (error) {
+    console.error("Revoke share report error:", error)
+    res.status(500).json({ message: error.message || "Failed to revoke share link" })
+  }
+}
+
 async function getSharedReportController(req, res) {
   try {
     const { shareToken } = req.params
@@ -789,6 +809,7 @@ module.exports = {
   runCodeController,
   grammarCheckController,
   shareReportController,
+  revokeShareReportController,
   getSharedReportController,
   addMentorCommentController,
 }
