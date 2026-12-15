@@ -63,6 +63,11 @@ dist
 # Gatsby files
 .cache/
 public
+!Frontend/public/
+Frontend/public/*
+!Frontend/public/team/
+Frontend/public/team/*
+!Frontend/public/team/*.jpeg
 
 # Storybook build outputs
 .out

@@ -37,6 +37,8 @@ const About = () => (
         <div><span className="about-eyebrow">THE WORKFLOW</span><h2>From role description to practice plan.</h2><p>Get job-specific questions, skill-gap guidance, a five-day roadmap, and tools to practice technical and spoken answers.</p></div>
         <div className="about-workflow__tags"><span>Resume + job description</span><b aria-hidden="true">→</b><span>Personalized questions</span><b aria-hidden="true">→</b><span>Practice + feedback</span></div>
       </Card>
+
+
     </main>
   </div>
 )

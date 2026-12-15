@@ -12,6 +12,7 @@ const NAV_ITEMS = [
   { path: '/ai-coach', label: 'SAVIK' },
   { path: '/resumes', label: 'Resumes' },
   { path: '/gap-analysis', label: 'Skills' },
+  { path: '/about', label: 'About' },
 ]
 
 const AppNavbar = () => {
