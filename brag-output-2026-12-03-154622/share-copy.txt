@@ -1,1 +1,0 @@
-SkillMirror turns a target role and CV into interview questions, skill-gap guidance, a five-day roadmap, and a place to practice. Built for prep grounded in your actual experience.
